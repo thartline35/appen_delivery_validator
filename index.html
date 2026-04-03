@@ -1,0 +1,1994 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>JSON / CSV Delivery Validator</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    background: #f0f2f5;
+    color: #222;
+    min-height: 100vh;
+  }
+
+  header {
+    background: #1F497D;
+    color: #fff;
+    padding: 18px 32px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.18);
+  }
+  header .logo {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 1px;
+  }
+  header .subtitle {
+    font-size: 13px;
+    opacity: 0.75;
+    margin-top: 2px;
+  }
+  header .badge {
+    margin-left: auto;
+    background: #2E75B6;
+    border-radius: 20px;
+    padding: 4px 14px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+  }
+
+  .main { max-width: 980px; margin: 32px auto; padding: 0 20px 60px; }
+
+  /* DROP ZONE */
+  .drop-zone {
+    border: 2.5px dashed #2E75B6;
+    border-radius: 12px;
+    background: #fff;
+    padding: 48px 32px;
+    text-align: center;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s;
+    position: relative;
+  }
+  .drop-zone.dragover { background: #e8f0fb; border-color: #1F497D; }
+  .drop-zone input[type=file] {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  }
+  .drop-icon { font-size: 48px; margin-bottom: 12px; }
+  .drop-title { font-size: 18px; font-weight: 700; color: #1F497D; margin-bottom: 6px; }
+  .drop-sub { font-size: 13px; color: #666; }
+  .drop-sub span { color: #2E75B6; font-weight: 600; }
+
+  /* FILE PILLS */
+  .file-list { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+  .file-pill {
+    background: #e8f0fb;
+    border: 1px solid #aac4e8;
+    border-radius: 20px;
+    padding: 6px 14px 6px 10px;
+    font-size: 13px;
+    color: #1F497D;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+  }
+  .file-pill .remove {
+    cursor: pointer;
+    color: #999;
+    font-size: 15px;
+    line-height: 1;
+    transition: color 0.15s;
+  }
+  .file-pill .remove:hover { color: #c00; }
+
+  /* API KEY BAR */
+  .api-key-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 14px;
+    background: #f7f9fc;
+    border: 1px solid #dce8f5;
+    border-radius: 8px;
+    padding: 10px 14px;
+    flex-wrap: wrap;
+  }
+  .api-key-bar label {
+    font-size: 12px;
+    font-weight: 700;
+    color: #1F497D;
+    white-space: nowrap;
+  }
+  .api-key-bar input[type=password],
+  .api-key-bar input[type=text] {
+    flex: 1;
+    min-width: 220px;
+    padding: 7px 10px;
+    border: 1px solid #ccc;
+    border-radius: 5px;
+    font-size: 13px;
+    font-family: 'Consolas', monospace;
+    color: #333;
+  }
+  .api-key-bar input:focus { outline: none; border-color: #2E75B6; box-shadow: 0 0 0 2px #e0ecfb; }
+  .api-key-bar .toggle-vis {
+    background: none; border: 1px solid #ccc; border-radius: 4px;
+    padding: 6px 10px; font-size: 12px; cursor: pointer; color: #555;
+    white-space: nowrap;
+  }
+  .api-key-bar .toggle-vis:hover { border-color: #1F497D; color: #1F497D; }
+  .api-key-hint { font-size: 11px; color: #888; margin-top: 4px; }
+
+  /* VALIDATE BUTTON */
+  .btn-row { margin-top: 24px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .btn {
+    background: #1F497D;
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    padding: 12px 28px;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s;
+    letter-spacing: 0.3px;
+  }
+  .btn:hover { background: #2E75B6; }
+  .btn:disabled { background: #aaa; cursor: not-allowed; }
+  .btn-clear {
+    background: none;
+    color: #888;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    padding: 12px 20px;
+    font-size: 14px;
+    cursor: pointer;
+    transition: color 0.15s, border-color 0.15s;
+  }
+  .btn-clear:hover { color: #c00; border-color: #c00; }
+
+  /* RESULTS */
+  .results { margin-top: 32px; display: flex; flex-direction: column; gap: 24px; }
+
+  /* FILE RESULT CARD */
+  .file-card {
+    background: #fff;
+    border-radius: 10px;
+    box-shadow: 0 1px 6px rgba(0,0,0,0.09);
+    overflow: hidden;
+  }
+  .file-card-header {
+    padding: 16px 24px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1px solid #eee;
+  }
+  .file-card-header .filename { font-weight: 700; font-size: 15px; color: #1F497D; flex: 1; word-break: break-all; }
+  .status-badge {
+    border-radius: 20px;
+    padding: 4px 14px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+  }
+  .status-pass { background: #d4edda; color: #155724; }
+  .status-fail { background: #f8d7da; color: #721c24; }
+  .status-warn { background: #fff3cd; color: #856404; }
+
+  /* TABS */
+  .tabs { display: flex; border-bottom: 2px solid #e5e5e5; padding: 0 24px; }
+  .tab {
+    padding: 12px 18px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    border-bottom: 3px solid transparent;
+    color: #888;
+    margin-bottom: -2px;
+    transition: color 0.15s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .tab:hover { color: #1F497D; }
+  .tab.active { color: #1F497D; border-bottom-color: #1F497D; }
+  .tab .count-dot {
+    background: #dc3545;
+    color: #fff;
+    border-radius: 10px;
+    padding: 1px 7px;
+    font-size: 11px;
+  }
+  .tab .count-dot.ok { background: #28a745; }
+  .tab .count-dot.warn { background: #f0ad4e; }
+
+  .tab-content { padding: 20px 24px; display: none; }
+  .tab-content.active { display: block; }
+
+  /* SUMMARY STAT ROW */
+  .stat-row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+  .stat-box {
+    flex: 1;
+    min-width: 130px;
+    border-radius: 8px;
+    padding: 14px 16px;
+    text-align: center;
+    border: 1px solid #eee;
+  }
+  .stat-box .stat-val { font-size: 28px; font-weight: 800; line-height: 1; }
+  .stat-box .stat-lbl { font-size: 11px; font-weight: 600; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.4px; opacity: 0.75; }
+  .stat-red { background: #fdf2f2; border-color: #f5c6cb; }
+  .stat-red .stat-val { color: #c00; }
+  .stat-orange { background: #fff8f0; border-color: #ffd0a0; }
+  .stat-orange .stat-val { color: #e36c09; }
+  .stat-green { background: #f0fdf4; border-color: #b7ebc4; }
+  .stat-green .stat-val { color: #28a745; }
+  .stat-blue { background: #f0f6ff; border-color: #b8d0f0; }
+  .stat-blue .stat-val { color: #1F497D; }
+
+  /* ISSUE TABLE */
+  .issue-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .issue-table th {
+    background: #1F497D;
+    color: #fff;
+    padding: 9px 12px;
+    text-align: left;
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 0.3px;
+  }
+  .issue-table td { padding: 9px 12px; border-bottom: 1px solid #eee; vertical-align: top; }
+  .issue-table tr:last-child td { border-bottom: none; }
+  .issue-table tr:nth-child(even) td { background: #fafafa; }
+  .sev-high { color: #c00; font-weight: 700; }
+  .sev-med { color: #e36c09; font-weight: 700; }
+  .sev-low { color: #856404; font-weight: 600; }
+
+  /* RCA SECTION */
+  .rca-block { margin-bottom: 24px; }
+  .rca-title {
+    font-size: 14px;
+    font-weight: 800;
+    color: #1F497D;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .rca-title::before {
+    content: '';
+    display: inline-block;
+    width: 4px;
+    height: 18px;
+    background: #2E75B6;
+    border-radius: 2px;
+  }
+  .rca-card {
+    background: #f7f9fc;
+    border: 1px solid #d0dff0;
+    border-left: 4px solid #2E75B6;
+    border-radius: 6px;
+    padding: 14px 18px;
+    margin-bottom: 10px;
+  }
+  .rca-card .rca-label {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #555;
+    margin-bottom: 4px;
+  }
+  .rca-card p { font-size: 13px; color: #333; line-height: 1.6; }
+  .rca-card.warn { border-left-color: #e36c09; background: #fffbf5; border-color: #ffe0c0; }
+  .rca-card.bad { border-left-color: #c00; background: #fff8f8; border-color: #ffd0d0; }
+  .rca-recommend {
+    background: #eaf4ea;
+    border: 1px solid #b7ebc4;
+    border-left: 4px solid #28a745;
+    border-radius: 6px;
+    padding: 12px 16px;
+    font-size: 13px;
+    color: #155724;
+    line-height: 1.6;
+    margin-top: 8px;
+  }
+  .rca-recommend strong { font-weight: 700; }
+
+  /* NO ISSUES */
+  .no-issues {
+    text-align: center;
+    padding: 32px;
+    color: #28a745;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .no-issues .big { font-size: 40px; margin-bottom: 8px; }
+
+  /* GLOBAL SUMMARY */
+  .global-summary {
+    background: #fff;
+    border-radius: 10px;
+    padding: 24px;
+    box-shadow: 0 1px 6px rgba(0,0,0,0.09);
+  }
+  .global-summary h2 { font-size: 16px; color: #1F497D; margin-bottom: 16px; font-weight: 800; }
+
+  .empty-state { text-align: center; padding: 60px 20px; color: #aaa; }
+  .empty-state .big { font-size: 56px; margin-bottom: 12px; }
+  .empty-state p { font-size: 15px; }
+
+  /* SETTINGS PANEL */
+  .settings-panel {
+    background: #fff;
+    border: 1px solid #d0dff0;
+    border-radius: 10px;
+    margin-top: 16px;
+    overflow: hidden;
+  }
+  .settings-toggle {
+    padding: 11px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    user-select: none;
+    font-size: 13px;
+    font-weight: 700;
+    color: #1F497D;
+  }
+  .settings-toggle:hover { background: #f7f9fc; }
+  .settings-toggle .chevron { font-size: 11px; color: #888; transition: transform 0.2s; }
+  .settings-toggle .chevron.open { transform: rotate(180deg); }
+  .settings-body { padding: 18px 20px 14px; border-top: 1px solid #eee; display: none; }
+  .settings-body.open { display: block; }
+  .settings-row { margin-bottom: 14px; }
+  .settings-row:last-child { margin-bottom: 0; }
+  .settings-row > label {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    color: #555;
+    margin-bottom: 5px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+  .settings-row input[type=text] {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid #ccc;
+    border-radius: 5px;
+    font-size: 13px;
+    font-family: 'Segoe UI', Arial, sans-serif;
+    color: #222;
+  }
+  .settings-row input[type=text]:focus { outline: none; border-color: #2E75B6; box-shadow: 0 0 0 2px #e0ecfb; }
+  .settings-hint { font-size: 11px; color: #888; margin-top: 5px; line-height: 1.5; }
+  .field-checklist {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 6px 12px;
+    margin-top: 10px;
+    max-height: 220px;
+    overflow-y: auto;
+    padding: 2px 4px;
+  }
+  .field-check-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    color: #333;
+    cursor: pointer;
+    padding: 4px 6px;
+    border-radius: 5px;
+    transition: background 0.12s;
+  }
+  .field-check-item:hover { background: #f0f5ff; }
+  .field-check-item input[type=checkbox] {
+    width: 14px; height: 14px; flex-shrink: 0;
+    accent-color: #1F497D; cursor: pointer;
+  }
+  .field-check-item code {
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: 12px;
+    background: #f0f0f0;
+    padding: 1px 5px;
+    border-radius: 3px;
+    color: #1F497D;
+  }
+  .field-check-actions {
+    display: flex; gap: 10px; margin-top: 10px;
+  }
+  .field-check-actions button {
+    background: none; border: 1px solid #ccc; border-radius: 4px;
+    padding: 4px 10px; font-size: 11px; color: #555; cursor: pointer;
+    transition: border-color 0.15s, color 0.15s;
+  }
+  .field-check-actions button:hover { border-color: #1F497D; color: #1F497D; }
+  .settings-empty {
+    font-size: 13px; color: #aaa; padding: 16px 0; text-align: center;
+  }
+
+  /* ── AI ANALYZER ───────────────────────────────────────────────────────── */
+  .btn-analyze {
+    background: linear-gradient(135deg, #1F497D, #2E75B6);
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    padding: 12px 24px;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: opacity 0.15s;
+    letter-spacing: 0.3px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .btn-analyze:hover { opacity: 0.88; }
+  .btn-analyze:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .analyzer-panel {
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.1);
+    margin-top: 32px;
+    overflow: hidden;
+    border: 1px solid #dce8f5;
+  }
+  .analyzer-header {
+    background: linear-gradient(135deg, #1F497D 0%, #2E75B6 100%);
+    color: #fff;
+    padding: 24px 32px;
+  }
+  .analyzer-header .ah-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .analyzer-header h1 {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: 0.3px;
+    margin-bottom: 4px;
+  }
+  .analyzer-header .ah-meta {
+    font-size: 13px;
+    opacity: 0.8;
+    margin-top: 2px;
+  }
+  .analyzer-header .ah-badge {
+    background: rgba(255,255,255,0.18);
+    border: 1px solid rgba(255,255,255,0.3);
+    border-radius: 20px;
+    padding: 5px 16px;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+    letter-spacing: 0.5px;
+  }
+  .analyzer-body { padding: 32px; }
+
+  .analyzer-section { margin-bottom: 40px; }
+  .analyzer-section:last-child { margin-bottom: 0; }
+  .analyzer-section-title {
+    font-size: 16px;
+    font-weight: 800;
+    color: #1F497D;
+    margin-bottom: 16px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid #e8f0fb;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .executive-summary {
+    background: #f7f9fc;
+    border-left: 4px solid #2E75B6;
+    border-radius: 6px;
+    padding: 20px 24px;
+    font-size: 14px;
+    line-height: 1.75;
+    color: #333;
+  }
+  .executive-summary p { margin-bottom: 10px; }
+  .executive-summary p:last-child { margin-bottom: 0; }
+  .executive-summary strong { color: #1F497D; }
+
+  .kpi-row {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-bottom: 28px;
+  }
+  .kpi-box {
+    flex: 1;
+    min-width: 120px;
+    background: #f7f9fc;
+    border: 1px solid #dce8f5;
+    border-radius: 10px;
+    padding: 16px 18px;
+    text-align: center;
+  }
+  .kpi-box .kpi-val {
+    font-size: 30px;
+    font-weight: 800;
+    color: #1F497D;
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+  .kpi-box .kpi-lbl {
+    font-size: 11px;
+    font-weight: 700;
+    color: #777;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+  }
+  .kpi-box .kpi-sub {
+    font-size: 11px;
+    color: #aaa;
+    margin-top: 2px;
+  }
+
+  .charts-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+    gap: 24px;
+  }
+  .chart-card {
+    background: #fafcff;
+    border: 1px solid #dce8f5;
+    border-radius: 10px;
+    padding: 20px 22px;
+  }
+  .chart-card.full-width {
+    grid-column: 1 / -1;
+  }
+  .chart-card h3 {
+    font-size: 13px;
+    font-weight: 800;
+    color: #1F497D;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 4px;
+  }
+  .chart-card .chart-sub {
+    font-size: 12px;
+    color: #888;
+    margin-bottom: 14px;
+  }
+  .chart-card canvas { max-height: 240px; }
+  .chart-card.tall canvas { max-height: 320px; }
+
+  .insight-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .insight-item {
+    background: #f7f9fc;
+    border: 1px solid #dce8f5;
+    border-left: 4px solid #2E75B6;
+    border-radius: 6px;
+    padding: 14px 18px;
+    font-size: 13px;
+    color: #333;
+    line-height: 1.65;
+  }
+  .insight-item.positive { border-left-color: #28a745; background: #f0fdf4; }
+  .insight-item.caution { border-left-color: #e36c09; background: #fffbf5; }
+  .insight-item strong { color: #1F497D; }
+  .insight-item.positive strong { color: #155724; }
+  .insight-item.caution strong { color: #8a4800; }
+
+  .analyzer-footer {
+    background: #f0f4f9;
+    border-top: 1px solid #dce8f5;
+    padding: 16px 32px;
+    font-size: 11px;
+    color: #888;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .no-data-msg {
+    text-align: center;
+    padding: 40px 20px;
+    color: #aaa;
+    font-size: 14px;
+  }
+
+  /* AI streaming response */
+  .ai-narrative {
+    font-size: 14px;
+    line-height: 1.8;
+    color: #222;
+  }
+  .ai-narrative p { margin-bottom: 12px; }
+  .ai-narrative h2, .ai-narrative h3 {
+    font-size: 15px;
+    font-weight: 800;
+    color: #1F497D;
+    margin: 20px 0 8px;
+  }
+  .ai-narrative ul, .ai-narrative ol {
+    margin: 8px 0 12px 20px;
+    line-height: 1.7;
+  }
+  .ai-narrative strong { color: #1F497D; }
+  .ai-narrative em { color: #555; }
+
+  .stream-cursor::after {
+    content: '▋';
+    animation: blink 0.8s step-start infinite;
+    color: #2E75B6;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  .ai-loading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 24px;
+    color: #666;
+    font-size: 14px;
+    font-style: italic;
+  }
+  .ai-loading .spinner {
+    width: 20px; height: 20px;
+    border: 3px solid #dce8f5;
+    border-top-color: #2E75B6;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    flex-shrink: 0;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .ai-error {
+    background: #fff8f8; border: 1px solid #ffd0d0;
+    border-left: 4px solid #c00; border-radius: 6px;
+    padding: 14px 18px; font-size: 13px; color: #721c24;
+  }
+
+  /* Download button */
+  .btn-download {
+    background: #28a745;
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    padding: 9px 20px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    text-decoration: none;
+  }
+  .btn-download:hover { background: #218838; }
+
+  @media print {
+    header, .drop-zone, .file-list, .settings-panel, .btn-row, .results { display: none !important; }
+    .analyzer-panel { box-shadow: none; border: none; margin-top: 0; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo">JSON / CSV Delivery Validator</div>
+    <div class="subtitle">Delivery File Quality Check</div>
+  </div>
+  <div class="badge">Appen Internal Tool</div>
+</header>
+
+<div class="main">
+
+  <!-- DROP ZONE -->
+  <div class="drop-zone" id="dropZone">
+    <input type="file" id="fileInput" multiple accept=".json,.csv"/>
+    <div class="drop-icon">&#128196;</div>
+    <div class="drop-title">Drop delivery files here</div>
+    <div class="drop-sub">or <span>click to browse</span> &nbsp;|&nbsp; Accepts <b>.json</b> and <b>.csv</b> files</div>
+  </div>
+
+  <div class="file-list" id="fileList"></div>
+
+  <!-- VALIDATION SETTINGS -->
+  <div class="settings-panel" id="settingsPanel" style="display:none">
+    <div class="settings-toggle" onclick="toggleSettings()">
+      <span>&#9881; Unique Field Settings</span>
+      <span class="chevron" id="settingsChevron">&#9660;</span>
+    </div>
+    <div class="settings-body" id="settingsBody">
+      <div class="settings-row">
+        <label>Select which fields should be treated as unique across records</label>
+        <div class="settings-hint">
+          Check any field that must not repeat — typically just the primary task or record ID.
+          Unchecked fields (like <code>annotator_id</code>, <code>label</code>, <code>review_status</code>) are allowed to repeat freely.
+        </div>
+        <div class="field-checklist" id="fieldChecklist">
+          <div class="settings-empty">Load files to see available fields.</div>
+        </div>
+        <div class="field-check-actions" id="fieldCheckActions" style="display:none">
+          <button onclick="setAllFields(true)">Select All</button>
+          <button onclick="setAllFields(false)">Clear All</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn" id="validateBtn" disabled onclick="runValidation()">Run Validation</button>
+    <button class="btn-analyze" id="analyzeBtn" disabled onclick="runAnalysis()">&#10024; Generate AI Analysis</button>
+    <button class="btn-clear" id="clearBtn" onclick="clearAll()">Clear</button>
+  </div>
+
+  <div class="results" id="results">
+    <div class="empty-state" id="emptyState">
+      <div class="big">&#128269;</div>
+      <p>Upload one or more JSON/CSV delivery files to begin validation.</p>
+    </div>
+  </div>
+
+  <!-- AI ANALYZER PANEL (populated by runAnalysis) -->
+  <div class="analyzer-panel" id="analyzerPanel" style="display:none"></div>
+
+</div>
+
+<script>
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+const fileListEl = document.getElementById('fileList');
+const validateBtn = document.getElementById('validateBtn');
+const resultsEl = document.getElementById('results');
+const emptyState = document.getElementById('emptyState');
+
+let files = [];
+const parsedData = {};   // filename -> parsed JSON (populated async as files are added)
+
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('dragover');
+  addFiles([...e.dataTransfer.files]);
+});
+fileInput.addEventListener('change', () => addFiles([...fileInput.files]));
+
+function isSupported(f) {
+  return f.name.endsWith('.json') || f.name.endsWith('.csv');
+}
+
+async function parseFile(f) {
+  const text = await f.text();
+  if (f.name.endsWith('.csv')) {
+    const result = Papa.parse(text, { header: true, skipEmptyLines: true, dynamicTyping: true });
+    if (result.errors.length && result.data.length === 0) throw new Error(result.errors[0].message);
+    return result.data;   // array of row-objects, keys = CSV headers
+  } else {
+    return JSON.parse(text);
+  }
+}
+
+async function addFiles(newFiles) {
+  const toAdd = newFiles.filter(f => isSupported(f) && !files.find(x => x.name === f.name));
+  files.push(...toAdd);
+  renderFileList();
+  await Promise.all(toAdd.map(async f => {
+    try {
+      parsedData[f.name] = await parseFile(f);
+    } catch(e) {
+      parsedData[f.name] = null;
+    }
+  }));
+  refreshFieldList();
+}
+
+function renderFileList() {
+  fileListEl.innerHTML = '';
+  files.forEach((f, i) => {
+    const pill = document.createElement('div');
+    pill.className = 'file-pill';
+    pill.innerHTML = `&#128196; ${f.name} <span class="remove" onclick="removeFile(${i})">&#10005;</span>`;
+    fileListEl.appendChild(pill);
+  });
+  validateBtn.disabled = files.length === 0;
+  document.getElementById('analyzeBtn').disabled = files.length === 0;
+  if (files.length === 0) {
+    emptyState.style.display = '';
+    [...resultsEl.querySelectorAll('.file-card, .global-summary')].forEach(el => el.remove());
+    document.getElementById('analyzerPanel').style.display = 'none';
+  }
+}
+
+function removeFile(i) {
+  const removed = files.splice(i, 1)[0];
+  delete parsedData[removed.name];
+  renderFileList();
+  refreshFieldList();
+}
+
+function clearAll() {
+  files = [];
+  fileInput.value = '';
+  Object.keys(parsedData).forEach(k => delete parsedData[k]);
+  renderFileList();
+  refreshFieldList();
+  [...resultsEl.querySelectorAll('.file-card, .global-summary')].forEach(el => el.remove());
+  emptyState.style.display = '';
+}
+
+// ─── SETTINGS PANEL ──────────────────────────────────────────────────────────
+
+function toggleSettings() {
+  const body = document.getElementById('settingsBody');
+  const chevron = document.getElementById('settingsChevron');
+  const open = body.classList.toggle('open');
+  chevron.classList.toggle('open', open);
+}
+
+// Extract all unique field names from a parsed JSON file using the same
+// record-collection logic as the validator, so the field list matches exactly.
+function extractFieldsFromData(data) {
+  const fields = new Set();
+  function collectFromArray(arr) {
+    arr.forEach(item => {
+      if (item && typeof item === 'object' && !Array.isArray(item)) {
+        Object.keys(item).forEach(k => { if (!k.startsWith('_')) fields.add(k); });
+      }
+    });
+  }
+  if (Array.isArray(data)) {
+    collectFromArray(data);
+  } else if (data && typeof data === 'object') {
+    const arrayKey = Object.keys(data).find(k => Array.isArray(data[k]) && data[k].length > 0 && typeof data[k][0] === 'object');
+    if (arrayKey) collectFromArray(data[arrayKey]);
+  }
+  return fields;
+}
+
+// Remember which fields the user had checked before a refresh so we can restore them.
+function getCheckedFields() {
+  return [...document.querySelectorAll('#fieldChecklist input[type=checkbox]:checked')]
+    .map(cb => cb.value);
+}
+
+async function refreshFieldList() {
+  const panel = document.getElementById('settingsPanel');
+  const checklist = document.getElementById('fieldChecklist');
+  const actions = document.getElementById('fieldCheckActions');
+
+  if (files.length === 0) {
+    panel.style.display = 'none';
+    checklist.innerHTML = '<div class="settings-empty">Load files to see available fields.</div>';
+    actions.style.display = 'none';
+    return;
+  }
+
+  // Preserve any fields the user already checked
+  const prevChecked = new Set(getCheckedFields());
+
+  // Collect all fields across all loaded files
+  const allFields = new Set();
+  Object.values(parsedData).forEach(data => {
+    if (data) extractFieldsFromData(data).forEach(f => allFields.add(f));
+  });
+
+  if (allFields.size === 0) {
+    checklist.innerHTML = '<div class="settings-empty">No record fields detected in loaded files.</div>';
+    actions.style.display = 'none';
+    panel.style.display = '';
+    return;
+  }
+
+  // Render checkboxes — sorted alphabetically
+  const sorted = [...allFields].sort();
+  checklist.innerHTML = sorted.map(field => {
+    const checked = prevChecked.has(field) ? 'checked' : '';
+    return `
+      <label class="field-check-item">
+        <input type="checkbox" value="${field}" ${checked} />
+        <code>${field}</code>
+      </label>`;
+  }).join('');
+
+  actions.style.display = 'flex';
+  panel.style.display = '';
+  // Auto-open the panel so checkboxes are immediately visible
+  document.getElementById('settingsBody').classList.add('open');
+  document.getElementById('settingsChevron').classList.add('open');
+}
+
+function setAllFields(checked) {
+  document.querySelectorAll('#fieldChecklist input[type=checkbox]')
+    .forEach(cb => cb.checked = checked);
+}
+
+function getValidationOptions() {
+  const uniqueFields = getCheckedFields();
+  return { uniqueFields };
+}
+
+// ─── DYNAMIC FIELD CLASSIFIERS ───────────────────────────────────────────────
+
+function isIdFieldName(name) {
+  return /(_id|^id$|_key$|_code$|_ref$|_uuid$|_guid$|_token$|sample_id|frame_id|char_id)/i.test(name);
+}
+
+function isUriFieldName(name) {
+  return /(uri$|url$|_path$|_src$|_href$|^images?$|^assets?$|^files?$|^media$|^thumbnails?$|^attachments?$)/i.test(name);
+}
+
+function looksLikeUri(val) {
+  if (typeof val !== 'string' || val.length < 4) return false;
+  return val.startsWith('http') || val.startsWith('s3://') || val.startsWith('/') ||
+    /\.(png|jpg|jpeg|gif|mp4|mov|wav|mp3|json|pdf|csv|svg|webp|zip)(\?|$)/i.test(val) ||
+    (val.includes('/') && val.split('/').length >= 2 && val.length > 8);
+}
+
+function looksLikeId(val) {
+  if (typeof val !== 'string' && typeof val !== 'number') return false;
+  const s = String(val);
+  // Short-ish alphanumeric/dash/underscore value that doesn't look like a sentence
+  return s.length < 80 && !/\s{2,}/.test(s) && /^[A-Za-z0-9_\-\.\/]+$/.test(s);
+}
+
+// ─── DYNAMIC VALIDATION ENGINE ───────────────────────────────────────────────
+// Works on ANY JSON structure without any project-specific assumptions.
+// Normalizes the input to an array of records, then dynamically detects
+// ID fields, URI/path fields, and required fields from the data itself.
+
+function validateJSON(data, options = {}) {
+  const { uniqueFields = [] } = options;
+  const issues = [];
+
+  // ── 1. Normalize to a flat list of "records" ───────────────────────────────
+  // A record = a leaf object we can run field-level checks on.
+  // We collect them recursively, along with a human-readable path label.
+  const records = [];  // { obj, path }
+  let schemaLabel = '';
+  let topLevelCount = 0;
+
+  function collectRecords(node, path, depth) {
+    if (depth > 8) return;
+    if (Array.isArray(node)) {
+      topLevelCount = topLevelCount || node.length;
+      node.forEach((item, i) => {
+        if (item && typeof item === 'object' && !Array.isArray(item)) {
+          records.push({ obj: item, path: `${path}[${i}]` });
+          // Also recurse into nested arrays of objects
+          Object.entries(item).forEach(([k, v]) => {
+            if (Array.isArray(v) && v.length > 0 && v[0] && typeof v[0] === 'object') {
+              collectRecords(v, `${path}[${i}].${k}`, depth + 1);
+            }
+          });
+        }
+      });
+    } else if (node && typeof node === 'object') {
+      // Find the first array-valued property and use it as the record set
+      const arrayKey = Object.keys(node).find(k => Array.isArray(node[k]) && node[k].length > 0 && typeof node[k][0] === 'object');
+      if (arrayKey) {
+        schemaLabel = arrayKey;
+        collectRecords(node[arrayKey], arrayKey, depth + 1);
+        // Also grab version/metadata from root
+      } else {
+        // Single-object file — treat it as one record
+        records.push({ obj: node, path: 'root' });
+      }
+    }
+  }
+
+  collectRecords(data, Array.isArray(data) ? 'entry' : 'root', 0);
+  topLevelCount = topLevelCount || records.length;
+
+  if (records.length === 0) {
+    issues.push({ sev: 'HIGH', type: 'Empty File', location: 'Root', detail: 'No data records found in this file.' });
+    return { issues, stats: { schemaType: schemaLabel || 'Unknown', items: 0, assets: 0, uniqueAssets: 0 } };
+  }
+
+  // ── 2. Infer field schema from a sample of records ─────────────────────────
+  const sampleSize = Math.min(records.length, 50);
+  const fieldPresence = {};   // fieldName -> count seen
+  const fieldUriLike = {};    // fieldName -> true if its values look like URIs
+
+  records.slice(0, sampleSize).forEach(({ obj }) => {
+    Object.entries(obj).forEach(([k, v]) => {
+      fieldPresence[k] = (fieldPresence[k] || 0) + 1;
+      if (isUriFieldName(k)) fieldUriLike[k] = true;
+      // Also detect arrays of strings that look like URIs
+      if (Array.isArray(v) && v.length > 0 && typeof v[0] === 'string' && looksLikeUri(v[0])) fieldUriLike[k] = true;
+      if (typeof v === 'string' && looksLikeUri(v)) fieldUriLike[k] = true;
+    });
+  });
+
+  // A field is "required" if it appears in ≥70% of sampled records
+  const requiredFields = Object.entries(fieldPresence)
+    .filter(([, count]) => count / sampleSize >= 0.7)
+    .map(([k]) => k);
+
+  // Uniqueness enforcement: driven entirely by the user's checkbox selection.
+  // No heuristic auto-detection — if the user checks nothing, no uniqueness checks run.
+  const idFields = uniqueFields.map(f => f.toLowerCase());
+  const uriFields = Object.keys(fieldUriLike);
+
+  // Collect schema metadata
+  const topLevelMeta = {};
+  if (!Array.isArray(data) && typeof data === 'object') {
+    ['schema_version','version','schema','use_case','type','format','project'].forEach(k => {
+      if (data[k] !== undefined) topLevelMeta[k] = data[k];
+    });
+  }
+
+  const detectedSchemaName = schemaLabel
+    ? `Object with "${schemaLabel}" array`
+    : Array.isArray(data) ? 'Array' : 'Object';
+
+  // ── 3. Per-record validation ───────────────────────────────────────────────
+  const globalIdSeen = {};   // fieldName -> Map(lowerValue -> firstPath)
+  const globalUriSeen = {};  // fieldName -> Set(value)
+  let totalUriRefs = 0;
+  let totalDuplicates = 0;   // uncapped count of all duplicate values across user-selected fields
+
+  idFields.forEach(f => { globalIdSeen[f] = new Map(); });
+  uriFields.forEach(f => { globalUriSeen[f] = new Set(); });
+
+  // Cap reported issues per type to avoid flooding on large files
+  const issueTypeCounts = {};
+  const MAX_PER_TYPE = 100;
+
+  function addIssue(issue) {
+    issueTypeCounts[issue.type] = (issueTypeCounts[issue.type] || 0) + 1;
+    if (issueTypeCounts[issue.type] <= MAX_PER_TYPE) {
+      issues.push(issue);
+    } else if (issueTypeCounts[issue.type] === MAX_PER_TYPE + 1) {
+      issues.push({ sev: issue.sev, type: issue.type, location: '…', detail: `(Additional instances truncated — too many to list)` });
+    }
+  }
+
+  records.forEach(({ obj, path }) => {
+    // Check required fields
+    requiredFields.forEach(field => {
+      const val = obj[field];
+      if (val === undefined || val === null || val === '') {
+        addIssue({ sev: 'HIGH', type: `Missing field: ${field}`, location: path, detail: `Required field "${field}" is missing or empty` });
+      }
+    });
+
+    // Check ID fields
+    idFields.forEach(field => {
+      const val = obj[field];
+      if (val === undefined || val === null) return;
+      const s = String(val);
+
+      // Invalid characters in ID
+      if (typeof val === 'string' && /\s/.test(val)) {
+        addIssue({ sev: 'HIGH', type: `Invalid ${field}`, location: path, detail: `"${s.length > 60 ? s.slice(0,60)+'…' : s}" contains spaces — likely a descriptive note entered in an ID field` });
+      }
+
+      // Cross-record duplicate ID (case-insensitive)
+      const lower = s.toLowerCase();
+      if (globalIdSeen[field].has(lower)) {
+        totalDuplicates++;
+        addIssue({ sev: 'MED', type: `Duplicate ${field}`, location: path, detail: `"${s}" duplicates value at ${globalIdSeen[field].get(lower)} (case-insensitive match)` });
+      } else {
+        globalIdSeen[field].set(lower, path);
+      }
+    });
+
+    // Check URI/path fields — only flag and count duplicates for user-selected fields.
+    uriFields.forEach(field => {
+      const val = obj[field];
+      if (val === undefined || val === null) return;
+      const uris = Array.isArray(val) ? val : [val];
+      const selected = idFields.includes(field);
+      const seenLocal = new Set();
+      uris.forEach(uri => {
+        if (!uri) return;
+        const uriStr = String(uri);
+        if (selected) {
+          totalUriRefs++;
+          // Duplicate within same record
+          if (seenLocal.has(uriStr)) {
+            totalDuplicates++;
+            addIssue({ sev: 'HIGH', type: `Duplicate ${field} (within record)`, location: path, detail: `Path/URI repeated within the same record: …${uriStr.slice(-50)}` });
+          }
+          // Duplicate across all records
+          if (globalUriSeen[field].has(uriStr)) {
+            totalDuplicates++;
+            addIssue({ sev: 'MED', type: `Duplicate ${field} (across records)`, location: path, detail: `Path/URI already seen in another record: …${uriStr.slice(-50)}` });
+          }
+          seenLocal.add(uriStr);
+          globalUriSeen[field].add(uriStr);
+        }
+      });
+    });
+  });
+
+  // ── 4. Compute stats ──────────────────────────────────────────────────────
+  // Only count path stats for user-selected URI fields (totalUriRefs already gated above)
+  const selectedUniqueUris = uriFields
+    .filter(f => idFields.includes(f))
+    .reduce((sum, f) => sum + globalUriSeen[f].size, 0);
+
+  return {
+    issues,
+    stats: {
+      schemaType: detectedSchemaName,
+      items: topLevelCount,
+      idFields: idFields.length ? idFields.join(', ') : '—',
+      selectedAssets: totalUriRefs,
+      selectedUniqueAssets: selectedUniqueUris,
+      totalDuplicates,
+      schemaVersion: topLevelMeta.schema_version || topLevelMeta.version || '—',
+      useCase: topLevelMeta.use_case || topLevelMeta.type || `${topLevelCount} records`
+    }
+  };
+}
+
+// ─── DYNAMIC RCA ENGINE ──────────────────────────────────────────────────────
+// Groups issues by pattern and generates plain-language explanations
+// with no project-specific terminology.
+
+function buildRCA(issues, stats) {
+  if (issues.length === 0) {
+    return [{ severity: 'ok', title: 'No Issues Found', cause: 'This file passed all validation checks. No structural or data quality issues were detected.', recommendation: null }];
+  }
+
+  const rca = [];
+  const redundant = (stats.assets || 0) - (stats.uniqueAssets || 0);
+  const redundantPct = stats.assets > 0 ? Math.round((redundant / stats.assets) * 100) : 0;
+
+  // Group all issue types dynamically
+  const byType = {};
+  issues.forEach(iss => {
+    const key = iss.type;
+    if (!byType[key]) byType[key] = [];
+    byType[key].push(iss);
+  });
+
+  // ── Pattern: Invalid ID (spaces/special chars) ──
+  const invalidIdTypes = Object.keys(byType).filter(t => t.startsWith('Invalid '));
+  invalidIdTypes.forEach(t => {
+    const group = byType[t];
+    const fieldName = t.replace('Invalid ', '');
+    const examples = [...new Set(group.slice(0, 3).map(i => {
+      const m = i.detail.match(/"([^"]+)" contains/);
+      return m ? `"${m[1]}"` : null;
+    }).filter(Boolean))].join(', ');
+
+    rca.push({
+      severity: 'bad',
+      title: `Invalid ${fieldName}: Descriptive Text Found in a Structured ID Field`,
+      cause: `${group.length} records have values in the "${fieldName}" field that contain spaces or special characters${examples ? ` (e.g., ${examples})` : ''}. ID fields are expected to contain only alphanumeric codes for programmatic lookup. The values found appear to be descriptive notes or feedback that were entered into the wrong field, which breaks any system logic that relies on this field for matching or validation.`,
+      recommendation: `Add input validation on "${fieldName}" at submission time: reject any value containing spaces or non-alphanumeric characters. Add a clearly labeled, separate field for notes or descriptive feedback so annotators have the right place for those comments.`
+    });
+  });
+
+  // ── Pattern: Duplicate IDs ──
+  const dupIdTypes = Object.keys(byType).filter(t => t.startsWith('Duplicate ') && !t.includes('(within') && !t.includes('(across') && !byType[t][0]?.detail?.includes('Path'));
+  dupIdTypes.forEach(t => {
+    const group = byType[t];
+    const fieldName = t.replace('Duplicate ', '');
+    rca.push({
+      severity: 'warn',
+      title: `Duplicate ${fieldName}: Case Normalization Not Enforced`,
+      cause: `${group.length} records contain values in "${fieldName}" that conflict with other records when compared case-insensitively (e.g., "C1" and "c1" treated as separate entries). No case normalization was applied at the point of data entry or intake, allowing the same logical entity to be recorded multiple times under slightly different forms of the same ID. Downstream systems may treat these as distinct records or fail to resolve one of them.`,
+      recommendation: `Enforce consistent case normalization (e.g., all uppercase or all lowercase) on "${fieldName}" at the point of data entry or intake. Add a uniqueness check that is case-insensitive before accepting a new record, so conflicting IDs are caught at submission rather than surfacing at delivery.`
+    });
+  });
+
+  // ── Pattern: Duplicate URIs/paths within a record ──
+  const dupWithin = Object.keys(byType).filter(t => t.includes('(within record)'));
+  if (dupWithin.length > 0) {
+    const total = dupWithin.reduce((s, t) => s + byType[t].length, 0);
+    const fields = dupWithin.map(t => t.replace(' (within record)', '').replace('Duplicate ', '')).join(', ');
+    rca.push({
+      severity: 'bad',
+      title: 'Duplicate File Paths Within the Same Record: Pipeline Writing Without Deduplication',
+      cause: `${total} instances were found where the same file path or URI appears more than once within a single record's asset or file list (fields: ${fields}). This pattern is consistent with a pipeline that appended entries during multiple processing passes — such as a retry or reprocessing job — without first checking whether the entry already existed.`,
+      recommendation: 'Change asset assembly logic from append to upsert: before adding a path or URI to a list, check whether it already exists and skip if so. Add a post-assembly deduplication step as a safety net before output. Audit retry and reprocessing job logic to ensure re-runs do not produce duplicate entries.'
+    });
+  }
+
+  // ── Pattern: Duplicate URIs/paths across records ──
+  const dupAcross = Object.keys(byType).filter(t => t.includes('(across records)'));
+  if (dupAcross.length > 0) {
+    const total = dupAcross.reduce((s, t) => s + byType[t].length, 0);
+    const fields = dupAcross.map(t => t.replace(' (across records)', '').replace('Duplicate ', '')).join(', ');
+    rca.push({
+      severity: 'warn',
+      title: 'File Paths Shared Across Multiple Records',
+      cause: `${total} instances were found where the same file path or URI appears in more than one record (fields: ${fields}). This may indicate that assets were assigned to multiple delivery items that should each have unique files, or that a copy/paste error occurred during annotation. It may also be intentional if assets are shared by design.`,
+      recommendation: `Review whether shared paths in "${fields}" are expected for this project type. If each record should reference unique files, add a cross-record uniqueness check at submission. If sharing is intentional, document it explicitly in the delivery spec to prevent future false positives.`
+    });
+  }
+
+  // ── Pattern: Missing required fields ──
+  const missingTypes = Object.keys(byType).filter(t => t.startsWith('Missing field:'));
+  if (missingTypes.length > 0) {
+    const total = missingTypes.reduce((s, t) => s + byType[t].length, 0);
+    const fields = missingTypes.map(t => t.replace('Missing field: ', '')).join(', ');
+    rca.push({
+      severity: 'warn',
+      title: 'Missing Required Fields: Incomplete Records at Submission',
+      cause: `${total} records are missing one or more fields that are present in the majority of other records in this file (fields: ${fields}). This typically indicates that some annotation submissions were accepted without all required fields being filled in, or that there is a schema version mismatch between the tool used to produce the file and the expected delivery format.`,
+      recommendation: `Add server-side field validation at submission time with clear, field-specific error messages. Block incomplete records from being accepted until all required fields are populated. Verify that the annotation tool and delivery pipeline are aligned on the same schema version.`
+    });
+  }
+
+  // ── Pattern: Empty file / structural ──
+  if (byType['Empty File']) {
+    rca.push({
+      severity: 'bad',
+      title: 'Empty or Unparseable File',
+      cause: 'No data records could be extracted from this file. It may be empty, contain only metadata with no record array, or use a structure the validator could not traverse.',
+      recommendation: 'Verify the file was exported correctly from the annotation tool. Check that it contains the expected array of records and is not a metadata-only or stub file.'
+    });
+  }
+
+  return rca;
+}
+
+// ─── RENDER ──────────────────────────────────────────────────────────────────
+
+async function runValidation() {
+  emptyState.style.display = 'none';
+  [...resultsEl.querySelectorAll('.file-card, .global-summary')].forEach(el => el.remove());
+
+  validateBtn.disabled = true;
+  validateBtn.textContent = 'Validating...';
+
+  const allResults = [];
+
+  for (const file of files) {
+    let data;
+    let parseError = null;
+    try { data = await parseFile(file); } catch(e) { parseError = e.message; }
+
+    let result;
+    if (parseError) {
+      result = { filename: file.name, parseError, issues: [], stats: {} };
+    } else {
+      const { issues, stats } = validateJSON(data, getValidationOptions());
+      result = { filename: file.name, issues, stats };
+    }
+    allResults.push(result);
+    renderFileCard(result);
+  }
+
+  if (allResults.length > 1) renderGlobalSummary(allResults);
+
+  validateBtn.disabled = false;
+  validateBtn.textContent = 'Run Validation';
+}
+
+function renderFileCard(result) {
+  const { filename, parseError, issues, stats } = result;
+  const card = document.createElement('div');
+  card.className = 'file-card';
+  const highCount = issues.filter(i => i.sev === 'HIGH').length;
+  const medCount  = issues.filter(i => i.sev === 'MED').length;
+  const lowCount  = issues.filter(i => i.sev === 'LOW').length;
+  const total = issues.length;
+  let statusClass = 'status-pass', statusText = 'PASSED';
+  if (parseError || highCount > 0) { statusClass = 'status-fail'; statusText = 'FAILED'; }
+  else if (medCount > 0 || lowCount > 0) { statusClass = 'status-warn'; statusText = 'WARNINGS'; }
+  card.innerHTML = `
+    <div class="file-card-header">
+      <span style="font-size:22px">&#128196;</span>
+      <span class="filename">${filename}</span>
+      <span class="status-badge ${statusClass}">${statusText}</span>
+    </div>
+    ${parseError ? `<div style="padding:24px;color:#c00;font-weight:600;">&#10060; Parse Error: ${parseError}</div>` : `
+    <div class="tabs" id="tabs-${sanitize(filename)}">
+      <div class="tab active" onclick="switchTab('${sanitize(filename)}','summary')">Summary</div>
+      <div class="tab" onclick="switchTab('${sanitize(filename)}','issues')">
+        Issues <span class="count-dot ${highCount > 0 ? '' : medCount > 0 ? 'warn' : 'ok'}">${total}</span>
+      </div>
+      <div class="tab" onclick="switchTab('${sanitize(filename)}','rca')">Root Cause Analysis</div>
+    </div>
+    <div class="tab-content active" id="tab-summary-${sanitize(filename)}">
+      ${renderSummaryTab(stats, highCount, medCount, lowCount)}
+    </div>
+    <div class="tab-content" id="tab-issues-${sanitize(filename)}">
+      ${renderIssuesTab(issues)}
+    </div>
+    <div class="tab-content" id="tab-rca-${sanitize(filename)}">
+      ${renderRCATab(issues, stats)}
+    </div>
+    `}
+  `;
+  resultsEl.appendChild(card);
+}
+
+function sanitize(str) { return str.replace(/[^a-zA-Z0-9]/g, '_'); }
+
+function switchTab(fileKey, tab) {
+  const tabsEl = document.getElementById(`tabs-${fileKey}`);
+  tabsEl.querySelectorAll('.tab').forEach((t, i) => {
+    const names = ['summary', 'issues', 'rca'];
+    t.classList.toggle('active', names[i] === tab);
+  });
+  ['summary','issues','rca'].forEach(name => {
+    const el = document.getElementById(`tab-${name}-${fileKey}`);
+    if (el) el.classList.toggle('active', name === tab);
+  });
+}
+
+function renderSummaryTab(stats, highCount, medCount, lowCount) {
+  const dupCount = stats.totalDuplicates || 0;
+  const uniquePaths = stats.selectedUniqueAssets || 0;
+  const dupPaths = (stats.selectedAssets || 0) - uniquePaths;
+  return `
+    <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;">
+      <span style="background:#e8f0fb;border:1px solid #aac4e8;border-radius:12px;padding:3px 12px;font-size:12px;font-weight:700;color:#1F497D;">
+        Structure: ${stats.schemaType || 'Unknown'}
+      </span>
+      ${stats.idFields && stats.idFields !== '—' ? `<span style="background:#f0fdf4;border:1px solid #b7ebc4;border-radius:12px;padding:3px 12px;font-size:12px;color:#155724;">Unique fields: ${stats.idFields}</span>` : ''}
+    </div>
+    <div class="stat-row">
+      <div class="stat-box stat-blue"><div class="stat-val">${stats.items || 0}</div><div class="stat-lbl">Records</div></div>
+      <div class="stat-box ${dupCount > 0 ? 'stat-orange' : 'stat-green'}">
+        <div class="stat-val">${dupCount}</div><div class="stat-lbl">Duplicates Found</div>
+      </div>
+      ${uniquePaths > 0 ? `
+      <div class="stat-box stat-blue"><div class="stat-val">${uniquePaths}</div><div class="stat-lbl">Unique Paths</div></div>
+      <div class="stat-box ${dupPaths > 0 ? 'stat-red' : 'stat-green'}">
+        <div class="stat-val">${dupPaths}</div><div class="stat-lbl">Duplicate Paths</div>
+      </div>` : ''}
+      <div class="stat-box ${highCount > 0 ? 'stat-red' : 'stat-green'}">
+        <div class="stat-val">${highCount}</div><div class="stat-lbl">High Severity</div>
+      </div>
+      <div class="stat-box ${medCount > 0 ? 'stat-orange' : 'stat-green'}">
+        <div class="stat-val">${medCount}</div><div class="stat-lbl">Medium</div>
+      </div>
+    </div>
+    <p style="font-size:12px;color:#888;margin-top:4px;">Version: <b>${stats.schemaVersion || 'n/a'}</b> &nbsp;|&nbsp; Use case: <b>${stats.useCase || 'n/a'}</b></p>
+  `;
+}
+
+function renderIssuesTab(issues) {
+  if (issues.length === 0) return `<div class="no-issues"><div class="big">&#9989;</div>No issues found. This file passed all checks.</div>`;
+  const rows = issues.map(i => `
+    <tr>
+      <td class="sev-${i.sev === 'HIGH' ? 'high' : i.sev === 'MED' ? 'med' : 'low'}">${i.sev}</td>
+      <td>${i.type}</td>
+      <td>${i.location}</td>
+      <td>${i.detail}</td>
+    </tr>
+  `).join('');
+  return `
+    <table class="issue-table">
+      <thead><tr><th>Severity</th><th>Type</th><th>Location</th><th>Detail</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+  `;
+}
+
+function renderRCATab(issues, stats) {
+  const rcaItems = buildRCA(issues, stats);
+  if (rcaItems.length === 1 && rcaItems[0].severity === 'ok') {
+    return `<div class="no-issues"><div class="big">&#9989;</div>No root causes identified. File is clean.</div>`;
+  }
+  return rcaItems.map(item => `
+    <div class="rca-block">
+      <div class="rca-title">${item.title}</div>
+      <div class="rca-card ${item.severity === 'bad' ? 'bad' : item.severity === 'warn' ? 'warn' : ''}">
+        <div class="rca-label">Identified Cause</div>
+        <p>${item.cause}</p>
+      </div>
+      ${item.recommendation ? `<div class="rca-recommend"><strong>Recommended Fix:</strong> ${item.recommendation}</div>` : ''}
+    </div>
+  `).join('');
+}
+
+// ─── AI ANALYZER ─────────────────────────────────────────────────────────────
+// Client-facing thought leadership analysis of actual delivery data content.
+// Detects field types automatically and produces professional narrative + charts.
+
+const APPEN_COLORS = ['#1F497D','#2E75B6','#4A90C4','#5BAADC','#7EC8E3','#A8D8EA','#B8CCE4','#8FAADC','#264F78','#305496'];
+const APPEN_CHART = { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: {} } } };
+
+// Heuristic field-type detection
+function detectFieldTypes(records) {
+  const cats = {}, nums = {}, annotators = {}, texts = {}, timestamps = {};
+  if (!records.length) return { cats, nums, annotators, texts, timestamps };
+  const sample = records.slice(0, Math.min(records.length, 200));
+  const fieldCounts = {};
+  sample.forEach(r => Object.keys(r).forEach(k => { fieldCounts[k] = (fieldCounts[k] || 0) + 1; }));
+  const prevalentFields = Object.keys(fieldCounts).filter(k => fieldCounts[k] / sample.length >= 0.5);
+
+  const catPat  = /label|categor|class|tag|annotation|type$|status$|result$|grade$|rating$/i;
+  const numPat  = /confidence|score|quality|accuracy|rating|duration|time_spent|length|count|weight|prob/i;
+  const annoPat = /annotator|worker|user_id|assigned|reviewer|operator|agent/i;
+  const tsPat   = /created|updated|timestamp|datetime|date$|submitted|completed/i;
+  const txtPat  = /prompt|text$|content|input|source|sentence|utterance|description/i;
+
+  prevalentFields.forEach(k => {
+    const vals = sample.map(r => r[k]).filter(v => v !== null && v !== undefined && v !== '');
+    if (!vals.length) return;
+    const numericCount = vals.filter(v => typeof v === 'number' || (!isNaN(parseFloat(v)) && isFinite(v))).length;
+    const numericRatio = numericCount / vals.length;
+    const uniqueRatio = new Set(vals.map(v => String(v).toLowerCase())).size / vals.length;
+
+    if (annoPat.test(k)) {
+      annotators[k] = vals;
+    } else if (tsPat.test(k) && typeof vals[0] === 'string' && /\d{4}/.test(vals[0])) {
+      timestamps[k] = vals;
+    } else if (numPat.test(k) && numericRatio > 0.7) {
+      nums[k] = vals.map(v => parseFloat(v)).filter(v => !isNaN(v));
+    } else if (catPat.test(k) && uniqueRatio < 0.5 && vals.length > 3) {
+      cats[k] = vals.map(v => String(v));
+    } else if (txtPat.test(k) && typeof vals[0] === 'string') {
+      texts[k] = vals.map(v => String(v));
+    } else if (numericRatio > 0.85 && uniqueRatio > 0.05) {
+      nums[k] = vals.map(v => parseFloat(v)).filter(v => !isNaN(v));
+    } else if (uniqueRatio < 0.4 && vals.length > 3 && typeof vals[0] === 'string' && vals[0].length < 60) {
+      cats[k] = vals.map(v => String(v));
+    }
+  });
+  return { cats, nums, annotators, texts, timestamps };
+}
+
+function countByValue(arr) {
+  const map = {};
+  arr.forEach(v => { map[v] = (map[v] || 0) + 1; });
+  return map;
+}
+
+function numStats(arr) {
+  if (!arr.length) return {};
+  const sorted = [...arr].sort((a, b) => a - b);
+  const mean = arr.reduce((a, b) => a + b, 0) / arr.length;
+  const median = sorted[Math.floor(sorted.length / 2)];
+  const min = sorted[0], max = sorted[sorted.length - 1];
+  const sd = Math.sqrt(arr.reduce((s, v) => s + (v - mean) ** 2, 0) / arr.length);
+  return { mean, median, min, max, sd };
+}
+
+function histogram(arr, bins = 10) {
+  if (!arr.length) return { labels: [], counts: [] };
+  const mn = Math.min(...arr), mx = Math.max(...arr);
+  if (mn === mx) return { labels: [String(mn)], counts: [arr.length] };
+  const step = (mx - mn) / bins;
+  const counts = new Array(bins).fill(0);
+  arr.forEach(v => {
+    let i = Math.floor((v - mn) / step);
+    if (i >= bins) i = bins - 1;
+    counts[i]++;
+  });
+  const labels = counts.map((_, i) => {
+    const lo = mn + i * step, hi = lo + step;
+    return `${lo.toFixed(2)}–${hi.toFixed(2)}`;
+  });
+  return { labels, counts };
+}
+
+function fmtNum(n) {
+  if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
+  if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
+  return String(n);
+}
+
+function pct(n, total) { return total > 0 ? Math.round((n / total) * 100) : 0; }
+
+// Destroy all existing charts before re-rendering to avoid canvas reuse issues
+const activeCharts = {};
+function mkChart(id, config) {
+  if (activeCharts[id]) { try { activeCharts[id].destroy(); } catch(e) {} }
+  const canvas = document.getElementById(id);
+  if (!canvas) return;
+  activeCharts[id] = new Chart(canvas, config);
+}
+
+async function runAnalysis() {
+  const panel = document.getElementById('analyzerPanel');
+  const btn = document.getElementById('analyzeBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ Analyzing…';
+  panel.style.display = '';
+
+  // Gather all records across all loaded files
+  const allRecords = [];
+  const fileRecordCounts = {};
+  Object.entries(parsedData).forEach(([fname, data]) => {
+    if (!data) return;
+    const recs = [];
+    function harvest(node, depth) {
+      if (depth > 6) return;
+      if (Array.isArray(node)) {
+        node.forEach(item => {
+          if (item && typeof item === 'object' && !Array.isArray(item)) {
+            recs.push(item);
+            Object.values(item).forEach(v => { if (Array.isArray(v) && v[0] && typeof v[0] === 'object') harvest(v, depth + 1); });
+          }
+        });
+      } else if (node && typeof node === 'object') {
+        const arr = Object.values(node).find(v => Array.isArray(v) && v.length && typeof v[0] === 'object');
+        if (arr) harvest(arr, depth + 1); else recs.push(node);
+      }
+    }
+    harvest(data, 0);
+    fileRecordCounts[fname] = recs.length;
+    allRecords.push(...recs);
+  });
+
+  const totalRecords = allRecords.length;
+
+  if (totalRecords === 0) {
+    panel.innerHTML = `<div class="no-data-msg">No records found in the loaded files. Please load valid JSON or CSV files first.</div>`;
+    btn.disabled = false; btn.innerHTML = '&#128202; Generate Client Analysis';
+    return;
+  }
+
+  const { cats, nums, annotators, texts, timestamps } = detectFieldTypes(allRecords);
+
+  // Compute field completeness across all records
+  const allFields = [...new Set(allRecords.flatMap(r => Object.keys(r)))];
+  const completeness = {};
+  allFields.forEach(f => {
+    const filled = allRecords.filter(r => r[f] !== undefined && r[f] !== null && r[f] !== '').length;
+    completeness[f] = pct(filled, totalRecords);
+  });
+  const topFields = Object.entries(completeness)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 12);
+  const avgCompleteness = Math.round(topFields.reduce((s, [, v]) => s + v, 0) / (topFields.length || 1));
+
+  // Primary label field (most common categorical with fewest unique values)
+  const catEntries = Object.entries(cats);
+  catEntries.sort((a, b) => {
+    const ua = new Set(a[1]).size, ub = new Set(b[1]).size;
+    return ua - ub;
+  });
+  const primaryCatField = catEntries[0]?.[0];
+  const primaryCatVals = catEntries[0]?.[1] || [];
+  const primaryCatCounts = countByValue(primaryCatVals);
+  const numCats = Object.keys(primaryCatCounts).length;
+  const topCat = Object.entries(primaryCatCounts).sort((a, b) => b[1] - a[1])[0];
+
+  // Primary score field
+  const numEntries = Object.entries(nums);
+  const primaryNumField = numEntries[0]?.[0];
+  const primaryNumVals = numEntries[0]?.[1] || [];
+  const nStats = numStats(primaryNumVals);
+
+  // Annotator field
+  const annoEntries = Object.entries(annotators);
+  const primaryAnnoField = annoEntries[0]?.[0];
+  const primaryAnnoVals = annoEntries[0]?.[1] || [];
+  const annoCounts = countByValue(primaryAnnoVals.map(v => String(v)));
+  const annoList = Object.entries(annoCounts).sort((a, b) => b[1] - a[1]);
+  const topAnnotator = annoList[0];
+  const numAnnotators = annoList.length;
+
+  // Files summary
+  const fileNames = Object.keys(fileRecordCounts);
+  const numFiles = fileNames.length;
+
+  // ── Render HTML ────────────────────────────────────────────────────────────
+  let chartsHTML = '';
+  let chartInitJS = '';
+  let chartIdx = 0;
+
+  // Chart 1: Label distribution
+  if (primaryCatField && Object.keys(primaryCatCounts).length > 0) {
+    const sorted = Object.entries(primaryCatCounts).sort((a, b) => b[1] - a[1]).slice(0, 15);
+    const cid = `chart_cat_${chartIdx++}`;
+    chartsHTML += `
+      <div class="chart-card">
+        <h3>Label Distribution</h3>
+        <div class="chart-sub">${primaryCatField} · ${sorted.length} categories · ${fmtNum(primaryCatVals.length)} records</div>
+        <canvas id="${cid}" height="240"></canvas>
+      </div>`;
+    chartInitJS += `
+      mkChart('${cid}', {
+        type: 'bar',
+        data: {
+          labels: ${JSON.stringify(sorted.map(([k]) => k))},
+          datasets: [{ data: ${JSON.stringify(sorted.map(([, v]) => v))}, backgroundColor: ${JSON.stringify(sorted.map((_, i) => APPEN_COLORS[i % APPEN_COLORS.length]))}, borderRadius: 4 }]
+        },
+        options: { ...APPEN_CHART, scales: { y: { beginAtZero: true, ticks: { precision: 0 } }, x: { ticks: { maxRotation: 35, font: { size: 11 } } } }, plugins: { legend: { display: false } } }
+      });`;
+  }
+
+  // Chart 2: Secondary category field (if exists)
+  if (catEntries.length > 1) {
+    const [secField, secVals] = catEntries[1];
+    const secCounts = countByValue(secVals);
+    const sorted2 = Object.entries(secCounts).sort((a, b) => b[1] - a[1]).slice(0, 12);
+    const cid2 = `chart_cat2_${chartIdx++}`;
+    chartsHTML += `
+      <div class="chart-card">
+        <h3>${secField.replace(/_/g,' ').replace(/\b\w/g, c => c.toUpperCase())} Distribution</h3>
+        <div class="chart-sub">${secField} · ${sorted2.length} values</div>
+        <canvas id="${cid2}" height="240"></canvas>
+      </div>`;
+    chartInitJS += `
+      mkChart('${cid2}', {
+        type: 'doughnut',
+        data: {
+          labels: ${JSON.stringify(sorted2.map(([k]) => k))},
+          datasets: [{ data: ${JSON.stringify(sorted2.map(([, v]) => v))}, backgroundColor: ${JSON.stringify(sorted2.map((_, i) => APPEN_COLORS[i % APPEN_COLORS.length]))}, hoverOffset: 6 }]
+        },
+        options: { ...APPEN_CHART, plugins: { legend: { display: true, position: 'right', labels: { font: { size: 11 }, boxWidth: 14 } } } }
+      });`;
+  }
+
+  // Chart 3: Confidence / score histogram
+  if (primaryNumField && primaryNumVals.length > 0) {
+    const { labels: hLabels, counts: hCounts } = histogram(primaryNumVals, 10);
+    const cid3 = `chart_score_${chartIdx++}`;
+    const sStats = nStats;
+    chartsHTML += `
+      <div class="chart-card">
+        <h3>${primaryNumField.replace(/_/g,' ').replace(/\b\w/g, c => c.toUpperCase())} Distribution</h3>
+        <div class="chart-sub">Mean: ${sStats.mean?.toFixed(3) || 'n/a'} · Median: ${sStats.median?.toFixed(3) || 'n/a'} · SD: ${sStats.sd?.toFixed(3) || 'n/a'}</div>
+        <canvas id="${cid3}" height="240"></canvas>
+      </div>`;
+    chartInitJS += `
+      mkChart('${cid3}', {
+        type: 'bar',
+        data: {
+          labels: ${JSON.stringify(hLabels)},
+          datasets: [{ data: ${JSON.stringify(hCounts)}, backgroundColor: '#2E75B6', borderRadius: 3 }]
+        },
+        options: { ...APPEN_CHART, scales: { y: { beginAtZero: true, ticks: { precision: 0 } }, x: { ticks: { maxRotation: 35, font: { size: 10 } } } } }
+      });`;
+  }
+
+  // Chart 4: Annotator throughput
+  if (primaryAnnoField && annoList.length > 0) {
+    const topN = annoList.slice(0, 15);
+    const cid4 = `chart_anno_${chartIdx++}`;
+    const isWide = topN.length > 8;
+    chartsHTML += `
+      <div class="chart-card ${isWide ? 'full-width tall' : ''}">
+        <h3>Annotator Throughput</h3>
+        <div class="chart-sub">${primaryAnnoField} · ${numAnnotators} contributor${numAnnotators !== 1 ? 's' : ''} · top ${topN.length} shown</div>
+        <canvas id="${cid4}" height="${isWide ? '320' : '240'}"></canvas>
+      </div>`;
+    chartInitJS += `
+      mkChart('${cid4}', {
+        type: 'bar',
+        data: {
+          labels: ${JSON.stringify(topN.map(([k]) => k))},
+          datasets: [{ data: ${JSON.stringify(topN.map(([, v]) => v))}, backgroundColor: '${APPEN_COLORS[0]}', hoverBackgroundColor: '${APPEN_COLORS[1]}', borderRadius: 4 }]
+        },
+        options: { ...APPEN_CHART, indexAxis: '${isWide ? 'y' : 'x'}', scales: { x: { beginAtZero: true, ticks: { precision: 0 } } } }
+      });`;
+  }
+
+  // Chart 5: Field completeness
+  if (topFields.length > 0) {
+    const cid5 = `chart_compl_${chartIdx++}`;
+    const isWide = topFields.length > 6;
+    chartsHTML += `
+      <div class="chart-card ${isWide ? 'full-width' : ''}">
+        <h3>Field Completeness</h3>
+        <div class="chart-sub">Percentage of records with a non-null value per field</div>
+        <canvas id="${cid5}" height="240"></canvas>
+      </div>`;
+    const bgColors = topFields.map(([, v]) => v >= 95 ? '#28a745' : v >= 80 ? '#2E75B6' : v >= 60 ? '#e36c09' : '#c00');
+    chartInitJS += `
+      mkChart('${cid5}', {
+        type: 'bar',
+        data: {
+          labels: ${JSON.stringify(topFields.map(([k]) => k))},
+          datasets: [{ data: ${JSON.stringify(topFields.map(([, v]) => v))}, backgroundColor: ${JSON.stringify(bgColors)}, borderRadius: 3 }]
+        },
+        options: { ...APPEN_CHART, indexAxis: 'y', scales: { x: { min: 0, max: 100, ticks: { callback: v => v + '%' } } }, plugins: { tooltip: { callbacks: { label: ctx => ctx.raw + '% complete' } } } }
+      });`;
+  }
+
+  // Chart 6: Per-file record count (if multiple files)
+  if (numFiles > 1) {
+    const cid6 = `chart_files_${chartIdx++}`;
+    const fileSorted = Object.entries(fileRecordCounts).sort((a, b) => b[1] - a[1]);
+    chartsHTML += `
+      <div class="chart-card">
+        <h3>Records per File</h3>
+        <div class="chart-sub">${numFiles} files · ${fmtNum(totalRecords)} total records</div>
+        <canvas id="${cid6}" height="240"></canvas>
+      </div>`;
+    chartInitJS += `
+      mkChart('${cid6}', {
+        type: 'pie',
+        data: {
+          labels: ${JSON.stringify(fileSorted.map(([k]) => k))},
+          datasets: [{ data: ${JSON.stringify(fileSorted.map(([, v]) => v))}, backgroundColor: ${JSON.stringify(fileSorted.map((_, i) => APPEN_COLORS[i % APPEN_COLORS.length]))}, hoverOffset: 6 }]
+        },
+        options: { ...APPEN_CHART, plugins: { legend: { display: true, position: 'bottom', labels: { font: { size: 11 }, boxWidth: 14 } } } }
+      });`;
+  }
+
+  // Extra numeric fields
+  numEntries.slice(1, 3).forEach(([field, vals]) => {
+    const { labels: hl, counts: hc } = histogram(vals, 8);
+    const st = numStats(vals);
+    const cid = `chart_num_${chartIdx++}`;
+    chartsHTML += `
+      <div class="chart-card">
+        <h3>${field.replace(/_/g,' ').replace(/\b\w/g, c => c.toUpperCase())}</h3>
+        <div class="chart-sub">Mean: ${st.mean?.toFixed(3) || 'n/a'} · Range: ${st.min?.toFixed(2)} – ${st.max?.toFixed(2)}</div>
+        <canvas id="${cid}" height="240"></canvas>
+      </div>`;
+    chartInitJS += `
+      mkChart('${cid}', {
+        type: 'bar',
+        data: { labels: ${JSON.stringify(hl)}, datasets: [{ data: ${JSON.stringify(hc)}, backgroundColor: '#4A90C4', borderRadius: 3 }] },
+        options: { ...APPEN_CHART, scales: { y: { beginAtZero: true, ticks: { precision: 0 } }, x: { ticks: { maxRotation: 35, font: { size: 10 } } } } }
+      });`;
+  });
+
+  // ── Build data summary for AI prompt ──────────────────────────────────────
+  const today = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+
+  const dataSummary = {
+    totalRecords,
+    files: fileRecordCounts,
+    fieldCompleteness: Object.fromEntries(topFields),
+    avgCompletenessPercent: avgCompleteness,
+  };
+  if (primaryCatField) {
+    dataSummary.labelField = primaryCatField;
+    dataSummary.labelDistribution = Object.fromEntries(
+      Object.entries(primaryCatCounts).sort((a, b) => b[1] - a[1]).slice(0, 20)
+    );
+  }
+  if (catEntries.length > 1) {
+    const [sf, sv] = catEntries[1];
+    dataSummary.secondaryCategoricalField = sf;
+    dataSummary.secondaryDistribution = Object.fromEntries(
+      Object.entries(countByValue(sv)).sort((a, b) => b[1] - a[1]).slice(0, 15)
+    );
+  }
+  if (primaryNumField && nStats.mean !== undefined) {
+    dataSummary.qualityScoreField = primaryNumField;
+    dataSummary.qualityScoreStats = {
+      mean: +nStats.mean.toFixed(4),
+      median: +nStats.median.toFixed(4),
+      min: +nStats.min.toFixed(4),
+      max: +nStats.max.toFixed(4),
+      stdDev: +nStats.sd.toFixed(4)
+    };
+  }
+  if (primaryAnnoField && annoList.length) {
+    dataSummary.annotatorField = primaryAnnoField;
+    dataSummary.annotatorCount = numAnnotators;
+    dataSummary.annotatorTaskCounts = Object.fromEntries(annoList.slice(0, 20));
+  }
+  numEntries.slice(1, 4).forEach(([f, vals]) => {
+    const s = numStats(vals);
+    if (s.mean !== undefined) {
+      dataSummary[`additionalNumericField_${f}`] = {
+        mean: +s.mean.toFixed(4), min: +s.min.toFixed(4), max: +s.max.toFixed(4)
+      };
+    }
+  });
+
+  // ── Build KPI row ──────────────────────────────────────────────────────────
+  const kpiHTML = [
+    `<div class="kpi-box"><div class="kpi-val">${fmtNum(totalRecords)}</div><div class="kpi-lbl">Total Records</div><div class="kpi-sub">${numFiles} file${numFiles !== 1 ? 's' : ''}</div></div>`,
+    primaryCatField ? `<div class="kpi-box"><div class="kpi-val">${numCats}</div><div class="kpi-lbl">Categories</div><div class="kpi-sub">${primaryCatField}</div></div>` : '',
+    primaryNumField && nStats.mean !== undefined ? `<div class="kpi-box"><div class="kpi-val">${nStats.mean.toFixed(2)}</div><div class="kpi-lbl">Mean ${primaryNumField.replace(/_/g,' ')}</div><div class="kpi-sub">Range ${nStats.min.toFixed(2)}–${nStats.max.toFixed(2)}</div></div>` : '',
+    primaryAnnoField ? `<div class="kpi-box"><div class="kpi-val">${numAnnotators}</div><div class="kpi-lbl">Annotators</div><div class="kpi-sub">${fmtNum(primaryAnnoVals.length)} tasks logged</div></div>` : '',
+    `<div class="kpi-box"><div class="kpi-val">${avgCompleteness}%</div><div class="kpi-lbl">Avg Completeness</div><div class="kpi-sub">across ${topFields.length} key fields</div></div>`,
+  ].filter(Boolean).join('');
+
+  // ── Render shell with loading state for AI sections ────────────────────────
+  panel.innerHTML = `
+    <div class="analyzer-header">
+      <div class="ah-top">
+        <div>
+          <div class="ah-meta">Appen Delivery Intelligence Report</div>
+          <h1>Annotation Delivery Analysis</h1>
+          <div class="ah-meta">${fileNames.join(' · ')}</div>
+        </div>
+        <div class="ah-badge">CLIENT REPORT &nbsp;·&nbsp; ${today}</div>
+      </div>
+    </div>
+    <div class="analyzer-body">
+      <div class="kpi-row">${kpiHTML}</div>
+
+      <div class="analyzer-section" id="aiNarrativeSection">
+        <div class="analyzer-section-title">&#10024; AI Analysis</div>
+        <div id="aiNarrativeContent">
+          <div class="ai-loading">
+            <div class="spinner"></div>
+            <span>Claude is analyzing your delivery data…</span>
+          </div>
+        </div>
+      </div>
+
+      ${chartsHTML ? `
+      <div class="analyzer-section">
+        <div class="analyzer-section-title">&#128200; Data Visualizations</div>
+        <div class="charts-grid">${chartsHTML}</div>
+      </div>` : ''}
+    </div>
+    <div class="analyzer-footer">
+      <span>Generated by Appen Delivery Validator &nbsp;·&nbsp; ${today}</span>
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        <span>${fmtNum(totalRecords)} records analyzed &nbsp;·&nbsp; ${allFields.length} fields detected</span>
+        <button class="btn-download" onclick="downloadReport()">&#11015; Download Report</button>
+      </div>
+    </div>
+  `;
+
+  panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  // Initialize charts
+  setTimeout(() => {
+    try { eval(chartInitJS); } catch(e) { console.error('Chart init error:', e); }
+  }, 50);
+
+  // ── Fetch AI narrative from Netlify Function ───────────────────────────────
+  btn.disabled = false;
+  btn.innerHTML = '&#10024; Generate AI Analysis';
+
+  const narrativeEl = document.getElementById('aiNarrativeContent');
+  narrativeEl.innerHTML = '<div class="ai-narrative" id="aiStream"></div>';
+  const streamEl = document.getElementById('aiStream');
+
+  try {
+    const resp = await fetch('/api/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ summary: dataSummary })
+    });
+
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({ error: resp.statusText }));
+      throw new Error(err.error || `Server error ${resp.status}`);
+    }
+
+    const { text, error } = await resp.json();
+    if (error) throw new Error(error);
+    streamEl.innerHTML = mdToHtml(text || '');
+
+  } catch (err) {
+    narrativeEl.innerHTML = `
+      <div class="ai-error">
+        <strong>Could not connect to the analysis server.</strong><br/>
+        ${err.message}
+      </div>`;
+  }
+}
+
+// Simple markdown → HTML renderer for the streamed AI response
+function mdToHtml(md) {
+  return md
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/^## (.+)$/gm, '<h2>$1</h2>')
+    .replace(/^### (.+)$/gm, '<h3>$1</h3>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*(.+?)\*/g, '<em>$1</em>')
+    .replace(/^- (.+)$/gm, '<li>$1</li>')
+    .replace(/(<li>.*<\/li>\n?)+/g, s => `<ul>${s}</ul>`)
+    .replace(/\n{2,}/g, '</p><p>')
+    .replace(/^(?!<[hul])(.+)$/gm, (m) => m.trim() ? m : '')
+    .replace(/^([^<\n].+)$/gm, '$1')
+    .trim()
+    .replace(/^([^<])/, '<p>$1')
+    .replace(/([^>])$/, '$1</p>');
+}
+
+function downloadReport() {
+  const panel = document.getElementById('analyzerPanel');
+  if (!panel || panel.style.display === 'none') return;
+  const title = 'Appen Delivery Analysis Report';
+
+  // Clone the panel and bake in the AI narrative so it's in the downloaded file
+  const clone = panel.cloneNode(true);
+
+  const aiStreamEl = document.getElementById('aiStream');
+  const aiNarrativeEl = document.getElementById('aiNarrativeContent');
+  if (aiStreamEl) {
+    const cloneStream = clone.querySelector('#aiStream');
+    if (cloneStream) cloneStream.innerHTML = aiStreamEl.innerHTML;
+  } else if (aiNarrativeEl) {
+    const cloneNarrative = clone.querySelector('#aiNarrativeContent');
+    if (cloneNarrative) cloneNarrative.innerHTML = aiNarrativeEl.innerHTML;
+  }
+
+  // Snapshot every live canvas to a base64 PNG image before exporting
+  const liveCanvases = panel.querySelectorAll('canvas');
+  const cloneCanvases = clone.querySelectorAll('canvas');
+  liveCanvases.forEach((canvas, i) => {
+    try {
+      const img = document.createElement('img');
+      img.src = canvas.toDataURL('image/png');
+      img.style.cssText = canvas.style.cssText;
+      img.style.width = canvas.offsetWidth + 'px';
+      img.style.height = canvas.offsetHeight + 'px';
+      img.style.display = 'block';
+      cloneCanvases[i].replaceWith(img);
+    } catch(e) { /* skip if canvas unreadable */ }
+  });
+
+  const styles = [...document.styleSheets]
+    .flatMap(s => { try { return [...s.cssRules].map(r => r.cssText); } catch(e) { return []; } })
+    .join('\n');
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>${title}</title>
+<style>body{font-family:'Segoe UI',Arial,sans-serif;background:#f0f2f5;margin:0;padding:20px}${styles}<\/style>
+</head>
+<body>
+${clone.outerHTML}
+</body>
+</html>`;
+  const blob = new Blob([html], { type: 'text/html' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Appen-Delivery-Report-${new Date().toISOString().slice(0,10)}.html`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function renderGlobalSummary(allResults) {
+  const totalFiles = allResults.length;
+  const passed = allResults.filter(r => !r.parseError && r.issues.filter(i => i.sev === 'HIGH').length === 0 && r.issues.length === 0).length;
+  const failed = allResults.filter(r => r.parseError || r.issues.filter(i => i.sev === 'HIGH').length > 0).length;
+  const warned = totalFiles - passed - failed;
+  const summaryEl = document.createElement('div');
+  summaryEl.className = 'global-summary';
+  summaryEl.innerHTML = `
+    <h2>&#128202; Batch Summary (${totalFiles} files)</h2>
+    <div class="stat-row">
+      <div class="stat-box stat-green"><div class="stat-val">${passed}</div><div class="stat-lbl">Passed</div></div>
+      <div class="stat-box stat-red"><div class="stat-val">${failed}</div><div class="stat-lbl">Failed</div></div>
+      <div class="stat-box stat-orange"><div class="stat-val">${warned}</div><div class="stat-lbl">Warnings</div></div>
+    </div>
+    <table class="issue-table">
+      <thead><tr><th>File</th><th>Status</th><th>High</th><th>Med</th><th>Low</th><th>Duplicates</th></tr></thead>
+      <tbody>
+        ${allResults.map(r => {
+          const h = r.issues.filter(i => i.sev === 'HIGH').length;
+          const m = r.issues.filter(i => i.sev === 'MED').length;
+          const l = r.issues.filter(i => i.sev === 'LOW').length;
+          const dup = r.stats.totalDuplicates || 0;
+          const st = r.parseError ? 'FAILED' : h > 0 ? 'FAILED' : (m+l) > 0 ? 'WARN' : 'PASSED';
+          const sc = st === 'FAILED' ? 'status-fail' : st === 'WARN' ? 'status-warn' : 'status-pass';
+          return `<tr>
+            <td style="font-weight:600;color:#1F497D;">${r.filename}</td>
+            <td><span class="status-badge ${sc}" style="font-size:11px;">${st}</span></td>
+            <td class="${h > 0 ? 'sev-high' : ''}">${h}</td>
+            <td class="${m > 0 ? 'sev-med' : ''}">${m}</td>
+            <td>${l}</td>
+            <td class="${dup > 0 ? 'sev-med' : ''}">${dup > 0 ? dup : '-'}</td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    </table>
+  `;
+  resultsEl.insertBefore(summaryEl, resultsEl.firstChild);
+}
+</script>
+</body>
+</html>
